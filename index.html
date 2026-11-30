@@ -549,10 +549,36 @@ function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&l
 let tt;
 function toast(m, t){ const el=$('toast'); el.textContent=m; el.className='toast show '+(t||''); clearTimeout(tt); tt=setTimeout(()=>el.className='toast', 3400); }
 
+/* ---------- เปิดให้เลือกวันล่วงหน้า 30 นาที ก่อนเที่ยงคืนวันสุดท้ายของเดือน (ยืนยันจองได้ตั้งแต่ 00:00) ---------- */
+const nowSrv = () => Date.now() + (S.clockOff || 0);                  // เวลาตามเครื่องเซิร์ฟเวอร์ (กันนาฬิกามือถือเพี้ยน)
+const preWait = () => S.preopenAt ? Math.max(0, S.preopenAt - nowSrv()) : 0;
+const mmss = ms => { const t = Math.ceil(ms/1000); return Math.floor(t/60) + ':' + pad(t%60); };
+function preHint(){ const w = preWait(); return w ? 'เปิดจอง 00:00 น. · อีก ' + mmss(w) + ' · เลือกวันรอไว้ได้' : 'เปิดจองแล้ว · กดยืนยันจองได้เลย'; }
+function tick(){
+  if(!S.config || !S.me) return;
+  // รีเฟรชอัตโนมัติเมื่อถึงเวลาเปิดให้เลือกล่วงหน้า (23:30 น.) และหลังเที่ยงคืน
+  const L = (S.config.months || []).find(m => m.rel===1);
+  if(L && !S.offline){
+    const mid = Date.UTC(L.year, L.month-1, 1) - 7*3600e3, pre = (S.config.preopenMin || 30) * 60000, n = nowSrv();
+    const due = [mid - pre + 1000, mid + 90000].find(t => n >= t && (S.loadedAt || 0) < t && n - t < 3600e3);
+    if(due && !S.busy && !S.autoLoading){ S.autoLoading = true; load().finally(() => { S.autoLoading = false; S.loadedAt = Math.max(S.loadedAt || 0, due); }); }
+  }
+  if(!S.preopenAt) return;
+  const w = preWait(); if(w) S.preDone = false;
+  if(S.view==='cal') $('calHint').textContent = preHint();
+  if($('bkModal').classList.contains('show')) syncKind();
+  if(!w && !S.preDone){ S.preDone = true; toast('เปิดจองแล้ว · กดยืนยันจองได้เลย', 'ok'); }
+}
+setInterval(tick, 1000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) tick(); });
+
 /* ---------- demo (ยังไม่ใส่ API_URL): PIN ทุกคน = 1234, คนแรกของรายชื่อพยาบาลเป็นผู้ดูแล ---------- */
 function demoData(){
   const now = new Date();
   const months = [-1,0,1].map(i => { const d = new Date(now.getFullYear(), now.getMonth()+i, 1), y = d.getFullYear(), m = d.getMonth()+1; return {key:y+'-'+pad(m), year:y, month:m, days:new Date(y,m,0).getDate(), rel:i, bookable:i>=0}; });
+  { const L = months[2], mid = Date.UTC(L.year, L.month-1, 1) - 7*3600e3;
+    if(Date.now() >= mid - 30*60000 && Date.now() < mid){ const d = new Date(L.year, L.month, 1), y = d.getFullYear(), m = d.getMonth()+1;
+      months.push({key:y+'-'+pad(m), year:y, month:m, days:new Date(y,m,0).getDate(), rel:2, bookable:false, preopen:true, opensAt:mid}); } }
   const rn = ['ผกามาศ','กรรณิการ์','นิธิมา','ลัดดาวัลย์','อัญชลี','พัชรี','จิตรลดา','อัสนีพร','มาริซา','ปทุมพร','ขวัญฤทัย','ดลฤดี'];
   const pn = ['วัลลภ','วิมลศรี','กรวิภา','พรฤทัย','อรอนงค์','วนิดา'];
   const na = ['สุจิตรา','มารศรี','สุนิสา','ดารณี','สุกัญญา','อรุณวรรณ์'];
@@ -572,7 +598,9 @@ function demoData(){
 }
 function demoApi(action, p){
   const D = S._demo, all = D.bookings, mk = p.month || D.config.months[1].key, b = all[mk] = all[mk] || {};
-  const pastM = (D.config.months.find(m => m.key===mk) || {}).bookable === false;
+  const mo0 = D.config.months.find(m => m.key===mk) || {};
+  if(mo0.preopen && Date.now() < mo0.opensAt && ['book','adminBook'].includes(action)) return {ok:false,error:'ยังไม่ถึงเวลาเปิดจอง · ยืนยันจองได้ตั้งแต่ 00:00 น.'};
+  const pastM = mo0.bookable === false && !(mo0.preopen && Date.now() >= mo0.opensAt);
   if(pastM && ['book','adminBook','cancel','adminCancel'].includes(action)) return {ok:false,error:'เดือนที่ผ่านมา ดูได้อย่างเดียว จองหรือยกเลิกไม่ได้'};
   const who = code => { const n = D.names.find(x=>x.code===code); return n && {code:n.code,name:n.name,group:n.group==='RN'?'RN':'AS',admin:n.code==='000'}; };
   const pins = D.pins = D.pins || {};
@@ -626,14 +654,15 @@ async function load(){
   $('refresh').classList.add('spin');
   try{
     let d;
-    if(!API_URL){ d = S._demo || (S._demo = demoData()); }
+    if(!API_URL){ if(S._demo) S._demo.config.months = demoData().config.months; d = S._demo || (S._demo = demoData()); }
     else {
       if(!navigator.onLine) throw new Error('offline');
       const r = await fetch(API_URL + '?t=' + Date.now()); d = await r.json();
     }
     if(!d.ok) throw new Error(d.error || 'โหลดข้อมูลไม่สำเร็จ');
     const wasOffline = !!S.offline;
-    S.config = d.config; S.names = d.names; S.all = d.bookings || {}; S.offline = null; applyMonth();
+    if(d.config && d.config.serverNow) S.clockOff = d.config.serverNow - Date.now();
+    S.config = d.config; S.names = d.names; S.all = d.bookings || {}; S.offline = null; S.loadedAt = nowSrv(); applyMonth();
     if(API_URL) saveCache(d);
     render();
     if(wasOffline) toast('กลับมาออนไลน์แล้ว · ข้อมูลเป็นปัจจุบัน', 'ok');
@@ -651,7 +680,7 @@ function applyMonth(){
   const ms = (S.config && S.config.months) || [];
   if(!ms.length) return;
   /* เดือนถัดไปอีกเดือน: แสดงจางๆ ให้เห็นล่วงหน้า กดเลือกไม่ได้ (สร้างในแอป ไม่ได้มาจากเซิร์ฟเวอร์) */
-  if(!ms.some(m => m.preview)){
+  if(!ms.some(m => m.preview || m.preopen)){
     const L = ms[ms.length-1], d = new Date(L.year, L.month, 1), y = d.getFullYear(), mo = d.getMonth()+1;
     ms.push({ key:y+'-'+pad(mo), year:y, month:mo, days:new Date(y,mo,0).getDate(), rel:(L.rel!==undefined?L.rel:ms.length-1)+1, bookable:false, preview:true, opens:L });
   }
@@ -659,7 +688,8 @@ function applyMonth(){
   const m = ms.find(x => x.key===S.mkey);
   S.config.year = m.year; S.config.month = m.month; S.config.daysInMonth = m.days;
   S.preview = !!m.preview;
-  S.past = m.bookable === false;
+  S.preopenAt = m.preopen ? m.opensAt : 0;
+  S.past = m.bookable === false && !m.preopen;
   S.bookings = (S.all || {})[S.mkey] || {};
 }
 function setAll(b){ if(b){ S.all = b; applyMonth(); } }
@@ -734,7 +764,9 @@ function syncKind(){
   document.querySelectorAll('#actDurOpts button').forEach(b => b.classList.toggle('on', b.dataset.v===S.adur));
   $('actTimes').style.display = S.adur==='custom' ? '' : 'none';
   const badTime = S.adur==='custom' && !(actTimeText());
-  $('bkOk').disabled = !S.kind || (S.kind==='กิจกรรม' && (!$('actNote').value.trim() || badTime));
+  const pw = preWait();
+  $('bkOk').disabled = !S.kind || (S.kind==='กิจกรรม' && (!$('actNote').value.trim() || badTime)) || pw > 0;
+  $('bkOk').textContent = pw ? 'รอ 00:00 · อีก ' + mmss(pw) : 'ยืนยันจอง';
 }
 function actTimeText(){
   if(S.adur!=='custom') return S.adur;
@@ -743,6 +775,7 @@ function actTimeText(){
 }
 async function book(){
   const days = [...S.add].sort(); if(!days.length || S.busy || !S.kind) return;
+  if(preWait()){ toast('ยังไม่ถึงเวลาเปิดจอง · ยืนยันจองได้ตั้งแต่ 00:00 น.', 'err'); return; }
   const kind = S.kind;
   const extra = kind==='กิจกรรม' ? actTimeText() : [S.lt, S.dur].filter(Boolean).join(' · ');   // รายละเอียดเสริม (ช่วงเวลา/ประเภทลา)
   const note = kind==='กิจกรรม' ? [$('actNote').value.trim(), extra].filter(Boolean).join(' · ') : extra;
@@ -868,7 +901,7 @@ function render(){
     if(S.preview){ S.focus = null; const o = ms0[i0].opens; S.monthTag = 'ยังไม่เปิดจอง · เปิด 1 ' + TH_SHORT[o.month-1] + ' 00:00 น.'; } }
   { const ms = S.config.months || [], i = ms.findIndex(m => m.key===S.mkey);
     $('mPrev').disabled = $('lPrev').disabled = i <= 0; $('mNext').disabled = $('lNext').disabled = i < 0 || i >= ms.length-1; }
-  $('calHint').textContent = S.preview ? S.monthTag : (S.monthTag ? S.monthTag + ' · ' : '') + (S.offline ? 'ออฟไลน์ · ดูอย่างเดียว' : S.past ? 'ดูอย่างเดียว' : calView() ? (S.as ? 'จองแทนคุณ' + S.as.name : 'แตะวันเพื่อเลือก / ยกเลิก') : 'ดูอย่างเดียว (ไม่ใช่กลุ่มของ' + (S.as ? 'คุณ' + S.as.name : 'คุณ') + ')');
+  $('calHint').textContent = S.preview ? S.monthTag : S.preopenAt ? preHint() : (S.monthTag ? S.monthTag + ' · ' : '') + (S.offline ? 'ออฟไลน์ · ดูอย่างเดียว' : S.past ? 'ดูอย่างเดียว' : calView() ? (S.as ? 'จองแทนคุณ' + S.as.name : 'แตะวันเพื่อเลือก / ยกเลิก') : 'ดูอย่างเดียว (ไม่ใช่กลุ่มของ' + (S.as ? 'คุณ' + S.as.name : 'คุณ') + ')');
 
   let bn = '';
   if(S.offline) bn += '<div class="notice offline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2.3-1.7M2 8.8a15 15 0 0 1 4.2-2.7M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"/></svg><span><b>ออฟไลน์</b> · ข้อมูลล่าสุดเมื่อ ' + fmtStamp(S.offline.t) + ' · ดูได้อย่างเดียว</span></div>';
