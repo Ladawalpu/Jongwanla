@@ -274,6 +274,25 @@ table.bk td{overflow-wrap:anywhere}
 table.bk td.ac{width:1%;white-space:nowrap;overflow-wrap:normal}
 .xbtn,.mgbtn{white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
 table.bk td.nm em{white-space:nowrap}
+.vtabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.vtabs button{padding:10px 4px;gap:5px;font-size:min(15px,3.9vw)}
+.vtabs button svg{flex:none;width:17px;height:17px}
+#sumCal .day.sf{border-color:var(--purple);box-shadow:0 0 0 2px var(--purple-soft)}
+#sumCal .day.has .cnt{color:var(--purple);font-weight:700}
+.sgrp{margin-top:12px}
+.sgrp h4{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 4px;padding:7px 12px;border-radius:10px;background:var(--purple-soft);color:var(--purple);font-family:"Prompt";font-weight:500;font-size:15px}
+.sgrp h4 span{font-family:"Sarabun";font-size:13px;font-weight:600;white-space:nowrap}
+.srow{display:flex;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line,#f0e6f3)}
+.srow:last-child{border-bottom:0}
+.srow .no{flex:none;width:22px;text-align:center;font-family:"Prompt";font-weight:600;color:var(--pink)}
+.srow .bd{flex:1;min-width:0}
+.srow .nm{font-weight:600;overflow-wrap:anywhere}
+.srow .tm{font-size:12.5px;color:var(--muted);margin-top:1px}
+.srow .tm .dt{margin-right:5px}.srow .tm b{font-weight:600;color:var(--ink)}
+.srow .sts{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.st.off{background:#f3eef5;color:#8a7f90}
+.srow.cx{opacity:.5}
+.srow.cx em{font-style:normal;font-size:13px;color:var(--warn);white-space:nowrap}
 table.bk .tag{white-space:normal;max-width:100%;text-align:left;border-radius:10px}
 table.bk td.ac{padding-left:4px}
 table.bk{max-width:100%}
@@ -353,6 +372,7 @@ table.bk{max-width:100%}
   <div class="vtabs">
     <button id="vCal" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>ปฏิทิน</button>
     <button id="vList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.3"/><circle cx="4" cy="12" r="1.3"/><circle cx="4" cy="18" r="1.3"/></svg>รายการจอง</button>
+    <button id="vSum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h9"/></svg>สรุป</button>
   </div>
 
   <div id="viewCal">
@@ -378,6 +398,22 @@ table.bk{max-width:100%}
     <div class="cal-head"><h2 style="font-size:16px" id="mineTitle">วันที่ฉันจองไว้</h2><span id="mineCount"></span></div>
     <div class="mylist" id="mine"></div>
   </div>
+  </div>
+
+  <div id="viewSum" style="display:none">
+    <div class="card">
+      <div class="mnav">
+        <button id="sPrev" aria-label="เดือนก่อนหน้า"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h2 id="sumMonth"></h2>
+        <button id="sNext" aria-label="เดือนถัดไป"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <span class="calhint">สรุปรวม พยาบาล + ผู้ช่วย · แตะวันเพื่อดูรายชื่อ</span>
+      <div id="sumCal"></div>
+      <div class="legend">
+        <span>ตัวเลข = จำนวนคนลา/กิจกรรม (รวม 2 กลุ่ม)</span>
+      </div>
+    </div>
+    <div class="card" id="sumDetail"></div>
   </div>
 
   <div id="viewList" style="display:none">
@@ -533,9 +569,9 @@ const rowsFor = (d,g) => (((S.bookings[d]||{})[g||S.group]) || []).map(x => type
 const listFor = (d,g) => rowsFor(d,g).map(x => x.n);
 const xRowsFor = (d,g) => (((S.bookings[d]||{})[(g||S.group)+'x']) || []);
 // รวมรายการปกติ + ยกเลิก เรียงตามเวลาที่จอง (ยกเลิกที่ไม่มีเวลาที่จองไว้ท้ายสุด)
-function mergedFor(d){
-  const a = rowsFor(d).map(r => Object.assign({x:false}, r));
-  const x = xRowsFor(d).map(r => Object.assign({x:true}, r));
+function mergedFor(d, g){
+  const a = rowsFor(d, g).map(r => Object.assign({x:false}, r));
+  const x = xRowsFor(d, g).map(r => Object.assign({x:true}, r));
   return a.concat(x).sort((p,q) => (p.t||9e15) - (q.t||9e15) || (p.x - q.x));
 }
 const maxFor = () => S.group==='RN' ? S.config.maxRN : S.config.maxAS;
@@ -932,7 +968,10 @@ function render(){
   $('vList').classList.toggle('on', S.view==='list');
   $('viewCal').style.display = S.view==='cal' ? '' : 'none';
   $('viewList').style.display = S.view==='list' ? '' : 'none';
-  renderDetail(); renderMine(); renderList(); renderBar();
+  $('vSum').classList.toggle('on', S.view==='sum');
+  $('viewSum').style.display = S.view==='sum' ? '' : 'none';
+  $('sPrev').disabled = $('mPrev').disabled; $('sNext').disabled = $('mNext').disabled;
+  renderDetail(); renderMine(); renderList(); renderSum(); renderBar();
 }
 
 function renderLogin(){
@@ -995,6 +1034,41 @@ function renderList(){
           '<td class="ac">'+(me.admin ? '<button class="mgbtn" data-d="'+k+'" data-n="'+esc(r.n)+'">จัดการ</button>' : canX(r) ? '<button class="xbtn" data-d="'+k+'" data-n="'+esc(r.n)+'">ยกเลิก</button>' : '')+'</td></tr>').join('')+
       '</tbody></table></div>';
   }).join('');
+}
+
+/* ---------- สรุป: ปฏิทินรวม 2 กลุ่ม + รายชื่อทั้งที่จอง ยกเลิก รับทราบ เขียนใบลา ---------- */
+function renderSum(){
+  const c = S.config; if(S.view!=='sum') return;
+  $('sumMonth').textContent = TH_MONTH[c.month-1] + ' ' + (c.year + 543);
+  const act = k => rowsFor(k,'RN').length + rowsFor(k,'AS').length;
+  const xn = k => xRowsFor(k,'RN').length + xRowsFor(k,'AS').length;
+  if(S.sumFocus && +S.sumFocus > c.daysInMonth) S.sumFocus = null;
+  const first = new Date(c.year, c.month-1, 1).getDay();
+  let h = DOW.map((d,i)=>'<div class="dow'+(i===0||i===6?' we':'')+'">'+d+'</div>').join('');
+  for(let i=0;i<first;i++) h += '<div></div>';
+  for(let d=1; d<=c.daysInMonth; d++){
+    const k = pad(d), n = act(k), dow = (first + d - 1) % 7, cls = ['day'];
+    if(dow===0||dow===6) cls.push('we');
+    if(n) cls.push('has');
+    if(S.sumFocus===k) cls.push('sf');
+    h += '<button class="'+cls.join(' ')+'" data-d="'+k+'">'+d+'<span class="cnt">'+(n ? n+' คน' : xn(k) ? '–' : '')+'</span></button>';
+  }
+  $('sumCal').innerHTML = '<div class="grid'+(S.slide2 ? ' slide-'+S.slide2 : '')+'">'+h+'</div>'; S.slide2 = '';
+  const k = S.sumFocus;
+  if(!k){ $('sumDetail').innerHTML = '<h3>รายชื่อคนลา / กิจกรรม</h3><div class="none">แตะวันที่ในปฏิทินเพื่อดูรายชื่อทั้งพยาบาลและผู้ช่วย</div>'; return; }
+  const dt = new Date(c.year, c.month-1, +k);
+  const kindTag = r => (r.k||'ลา')==='กิจกรรม' ? '<span class="tag act">'+esc(r.m||'กิจกรรม')+'</span>' : '<span class="tag leave">ลา'+(r.m ? ' · '+esc(r.m) : '')+'</span>';
+  const st = (on, yes, no) => on ? '<span class="st">'+CHECK+yes+'</span>' : '<span class="st off">'+no+'</span>';
+  const grp = (g, label) => {
+    const rows = mergedFor(k, g), a = rows.filter(r=>!r.x).length, x = rows.length - a; let no = 0;
+    return '<div class="sgrp"><h4>'+label+'<span>'+a+' คน'+(x?' · ยกเลิกแล้ว '+x:'')+'</span></h4>'+
+      (rows.length ? rows.map(r => r.x
+        ? '<div class="srow cx"><div class="no"></div><div class="bd"><div class="nm">'+esc(r.n)+' '+kindTag(r)+' <em>(ยกเลิกแล้ว)</em></div><div class="tm">จอง '+fmtTs(r.t)+'</div></div></div>'
+        : '<div class="srow"><div class="no">'+(++no)+'</div><div class="bd"><div class="nm">'+(isPH(r.n) ? '<span class="phname">'+esc(r.n)+'</span>' : esc(r.n))+' '+kindTag(r)+'</div><div class="tm">จอง '+fmtTs(r.t)+'</div>'+
+          '<div class="sts">'+st(r.a,'รับทราบ','รอรับทราบ')+st(r.w,'เขียนใบลาแล้ว','ยังไม่เขียนใบลา')+'</div></div></div>').join('')
+      : '<div class="none">— ไม่มี —</div>')+'</div>';
+  };
+  $('sumDetail').innerHTML = '<h3>วัน'+DAYNAME[dt.getDay()]+'ที่ '+(+k)+' '+TH_MONTH[c.month-1]+' '+(c.year+543)+'</h3>'+grp('RN','วิสัญญีพยาบาล')+grp('AS','ผู้ช่วยวิสัญญี');
 }
 
 function renderBar(){
@@ -1117,6 +1191,22 @@ $('pinOk').onclick = savePin;
 $('refresh').onclick = load;
 $('vCal').onclick = () => { S.view='cal'; render(); };
 $('vList').onclick = () => { S.view='list'; render(); };
+$('vSum').onclick = () => { S.view='sum'; render(); };
+$('sumCal').addEventListener('click', e => {
+  const b = e.target.closest('.day'); if(!b) return;
+  if(S.swiped && Date.now() - S.swiped < 400) return;
+  S.sumFocus = S.sumFocus===b.dataset.d ? null : b.dataset.d; render();
+  if(S.sumFocus) setTimeout(() => $('sumDetail').scrollIntoView({behavior:'smooth', block:'start'}), 50);
+});
+$('sPrev').onclick = () => { S.slide2 = 'r'; S.sumFocus = null; stepMonth(-1); };
+$('sNext').onclick = () => { S.slide2 = 'l'; S.sumFocus = null; stepMonth(1); };
+{ let x0 = null, y0 = 0;
+  $('sumCal').addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; }, {passive:true});
+  $('sumCal').addEventListener('touchend', e => {
+    if(x0 === null) return; const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if(Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5){ S.swiped = Date.now(); S.slide2 = dx < 0 ? 'l' : 'r'; S.sumFocus = null; stepMonth(dx < 0 ? 1 : -1); }
+  }, {passive:true});
+}
 $('dayFilter').onchange = e => { S.dayFilter = e.target.value; renderList(); };
 $('scrim').onclick = closeSheet;
 $('search').addEventListener('input', e => drawList(e.target.value.trim()));
