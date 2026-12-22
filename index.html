@@ -1068,7 +1068,7 @@ function renderSum(){
       (rows.length ? rows.map(r => r.x
         ? '<div class="srow cx"><div class="no"></div><div class="bd"><div class="nm">'+esc(r.n)+' '+kindTag(r)+' <em>(ยกเลิกแล้ว)</em></div><div class="tm">จอง '+fmtTs(r.t)+'</div></div></div>'
         : '<div class="srow"><div class="no">'+(++no)+'</div><div class="bd"><div class="nm">'+(isPH(r.n) ? '<span class="phname">'+esc(r.n)+'</span>' : esc(r.n))+' '+kindTag(r)+'</div><div class="tm">จอง '+fmtTs(r.t)+'</div>'+
-          '<div class="sts">'+st(r.a,'รับทราบ','รอรับทราบ')+st(r.w,'เขียนใบลาแล้ว','ยังไม่เขียนใบลา')+'</div></div></div>').join('')
+          ((r.k||'ลา')==='กิจกรรม' ? '' : '<div class="sts">'+st(r.a,'รับทราบ','รอรับทราบ')+st(r.w,'เขียนใบลาแล้ว','ยังไม่เขียนใบลา')+'</div>')+'</div></div>').join('')
       : '<div class="none">— ไม่มี —</div>')+'</div>';
   };
   $('sumDetail').innerHTML = '<h3>วัน'+DAYNAME[dt.getDay()]+'ที่ '+(+k)+' '+TH_MONTH[c.month-1]+' '+(c.year+543)+'</h3>'+grp('RN','วิสัญญีพยาบาล')+grp('AS','ผู้ช่วยวิสัญญี');
