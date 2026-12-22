@@ -477,6 +477,8 @@ table.bk{max-width:100%}
       <div class="opts2" id="durOpts"><button data-v="">เต็มวัน</button><button data-v="1/2ช">1/2ช (เช้า)</button><button data-v="1/2บ">1/2บ (บ่าย)</button></div>
       <span class="sublabel">ประเภทการลา (ไม่บังคับ)</span>
       <div class="opts2" id="ltOpts"><button data-v="พักร้อน">พักร้อน</button><button data-v="ลาป่วย">ลาป่วย</button><button data-v="กิจ">กิจ</button><button data-v="กิจฉุกเฉิน">กิจฉุกเฉิน</button></div>
+      <label class="flabel" for="lvReason">เหตุผลการลา (ไม่บังคับ)</label>
+      <input class="txt" id="lvReason" maxlength="40" placeholder="เช่น ธุระส่วนตัว, ไปต่างจังหวัด" autocomplete="off">
     </div>
     <div id="actWrap" style="display:none">
       <div class="qk"><button data-q="ประชุม">ประชุม</button><button data-q="อบรม">อบรม</button><button data-q="Cvt">Cvt</button><button data-q="ศึกษาดูงาน">ศึกษาดูงาน</button></div>
@@ -785,7 +787,7 @@ async function savePin(){
 /* ---------- book / cancel ---------- */
 function openBook(){
   const days = [...S.add].sort(); if(!days.length || S.busy) return;
-  S.kind = (S.as && S.as.ph) ? 'กิจกรรม' : ''; S.dur = ''; S.lt = ''; S.adur = ''; $('actNote').value = '';
+  S.kind = (S.as && S.as.ph) ? 'กิจกรรม' : ''; S.dur = ''; S.lt = ''; S.adur = ''; $('actNote').value = ''; $('lvReason').value = '';
   $('kLeave').style.display = (S.as && S.as.ph) ? 'none' : '';
   $('bkSub').textContent = 'วันที่ ' + days.map(Number).join(', ') + ' ' + TH_SHORT[S.config.month-1] + ' · เลือกประเภท';
   syncKind(); $('bkModal').classList.add('show');
@@ -813,7 +815,8 @@ async function book(){
   const days = [...S.add].sort(); if(!days.length || S.busy || !S.kind) return;
   if(preWait()){ toast('ยังไม่ถึงเวลาเปิดจอง · ยืนยันจองได้ตั้งแต่ 00:00 น.', 'err'); return; }
   const kind = S.kind;
-  const extra = kind==='กิจกรรม' ? actTimeText() : [S.lt, S.dur].filter(Boolean).join(' · ');   // รายละเอียดเสริม (ช่วงเวลา/ประเภทลา)
+  const reason = $('lvReason').value.replace(/[·\r\n\t]+/g, ' ').trim();   // เหตุผลการลา (ไม่บังคับ)
+  const extra = kind==='กิจกรรม' ? actTimeText() : [S.lt, reason, S.dur].filter(Boolean).join(' · ');   // รายละเอียดเสริม (ประเภทลา · เหตุผล · ช่วงเวลา)
   const note = kind==='กิจกรรม' ? [$('actNote').value.trim(), extra].filter(Boolean).join(' · ') : extra;
   $('bkModal').classList.remove('show');
   S.busy = true; renderBar();
